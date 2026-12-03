@@ -766,67 +766,72 @@ function LiveTrackSmall() {
 
 function Plan({ actions, verbs, busy, onApprove, onApproveStep, onRevokeStep, onVerb }: { ticketId: string; actions: PlannedAction[]; verbs: string[]; busy: boolean; onApprove: (reject: string[]) => void; onApproveStep: (a: PlannedAction) => void; onRevokeStep: (a: PlannedAction) => void; onVerb: (v: string) => void }) {
   const [reject, setReject] = useState<string[]>([]);
+  const [showDone, setShowDone] = useState(false);
   const waiting = actions.filter((a) => a.state === "planned");
+  // Only open steps stay in view (planned, approved, running, failed); finished ones fold behind one quiet toggle.
+  const open = actions.filter((a) => !FINISHED_STATES.includes(a.state));
+  const finished = actions.filter((a) => FINISHED_STATES.includes(a.state));
+  const renderRow = (a: PlannedAction) => {
+      const [head, ...tail] = a.label.split(" · ");
+      const detail = typeof a.target.detail === "string" ? a.target.detail : "";
+      const off = reject.includes(a.id) || a.state === "rejected" || a.state === "skipped";
+      const approved = a.state === "approved";
+      // Only a needs_ok step while the plan still waits toggles: planned (and not marked "no hacer") or autoaprobado.
+      const toggles = a.mode === "needs_ok" && ((a.state === "planned" && !off) || (approved && waiting.length > 0));
+      return (
+        <div key={a.id} className={off ? "tk-act off" : "tk-act"}>
+          <span className={`ln ${srcClass(a.source)}`} style={{ background: "var(--c)" }} />
+          <span>
+            <b>{head}</b>
+            {tail.length ? ` · ${tail.join(" · ")}` : ""}
+            {detail ? <small>{detail}</small> : null}
+          </span>
+          <span className="tk-gate">
+            {toggles ? (
+              // The chip is the toggle: te pide OK <-> autoaprobado (approve this step now, or take it back while Claude has not started it).
+              <button
+                className={approved ? "gate ask tog on" : "gate ask tog"}
+                type="button"
+                aria-pressed={approved}
+                disabled={busy}
+                title={approved ? "Toca para que vuelva a pedirte OK" : "Toca para que Claude lo haga sin volver a preguntar"}
+                onClick={(e) => {
+                  confirmPick(e.currentTarget);
+                  if (approved) onRevokeStep(a);
+                  else onApproveStep(a);
+                }}
+              >
+                {approved ? (
+                  <>
+                    <IcCheck aria-hidden="true" />
+                    autoaprobado
+                  </>
+                ) : (
+                  "te pide OK"
+                )}
+              </button>
+            ) : (
+              <span className={a.mode === "needs_ok" ? "gate ask" : "gate"}>{a.mode === "needs_ok" ? "te pide OK" : "directo"}</span>
+            )}
+            {a.state === "planned" && a.mode === "needs_ok" ? (
+              <label className="tk-no">
+                <input type="checkbox" checked={reject.includes(a.id)} onChange={() => setReject((r) => (r.includes(a.id) ? r.filter((x) => x !== a.id) : [...r, a.id]))} />
+                no hacer
+              </label>
+            ) : !toggles && a.state !== "planned" && (a.state !== "approved" || a.mode === "needs_ok") ? (
+              <small className="tk-astate">{ACTION_STATE[a.state]}</small>
+            ) : null}
+          </span>
+        </div>
+      );
+  };
   return (
     <>
       <div className="tk-plan">
         <div className="tk-plan-h">
           Claude va a hacer<small>{waiting.length ? "antes de empezar" : "aprobado"}</small>
         </div>
-        {actions.map((a) => {
-          const [head, ...tail] = a.label.split(" · ");
-          const detail = typeof a.target.detail === "string" ? a.target.detail : "";
-          const off = reject.includes(a.id) || a.state === "rejected" || a.state === "skipped";
-          const approved = a.state === "approved";
-          // Only a needs_ok step while the plan still waits toggles: planned (and not marked "no hacer") or autoaprobado.
-          const toggles = a.mode === "needs_ok" && ((a.state === "planned" && !off) || (approved && waiting.length > 0));
-          return (
-            <div key={a.id} className={off ? "tk-act off" : "tk-act"}>
-              <span className={`ln ${srcClass(a.source)}`} style={{ background: "var(--c)" }} />
-              <span>
-                <b>{head}</b>
-                {tail.length ? ` · ${tail.join(" · ")}` : ""}
-                {detail ? <small>{detail}</small> : null}
-              </span>
-              <span className="tk-gate">
-                {toggles ? (
-                  // The chip is the toggle: te pide OK <-> autoaprobado (approve this step now, or take it back while Claude has not started it).
-                  <button
-                    className={approved ? "gate ask tog on" : "gate ask tog"}
-                    type="button"
-                    aria-pressed={approved}
-                    disabled={busy}
-                    title={approved ? "Toca para que vuelva a pedirte OK" : "Toca para que Claude lo haga sin volver a preguntar"}
-                    onClick={(e) => {
-                      confirmPick(e.currentTarget);
-                      if (approved) onRevokeStep(a);
-                      else onApproveStep(a);
-                    }}
-                  >
-                    {approved ? (
-                      <>
-                        <IcCheck aria-hidden="true" />
-                        autoaprobado
-                      </>
-                    ) : (
-                      "te pide OK"
-                    )}
-                  </button>
-                ) : (
-                  <span className={a.mode === "needs_ok" ? "gate ask" : "gate"}>{a.mode === "needs_ok" ? "te pide OK" : "directo"}</span>
-                )}
-                {a.state === "planned" && a.mode === "needs_ok" ? (
-                  <label className="tk-no">
-                    <input type="checkbox" checked={reject.includes(a.id)} onChange={() => setReject((r) => (r.includes(a.id) ? r.filter((x) => x !== a.id) : [...r, a.id]))} />
-                    no hacer
-                  </label>
-                ) : !toggles && a.state !== "planned" && (a.state !== "approved" || a.mode === "needs_ok") ? (
-                  <small className="tk-astate">{ACTION_STATE[a.state]}</small>
-                ) : null}
-              </span>
-            </div>
-          );
-        })}
+        {open.map(renderRow)}
         {waiting.length ? (
           <div className="tk-plan-f">
             <button className="btn sm p" type="button" disabled={busy} onClick={() => onApprove(reject)}>
@@ -834,6 +839,14 @@ function Plan({ actions, verbs, busy, onApprove, onApproveStep, onRevokeStep, on
             </button>
             <span>Lo que escribe a un cliente pasa por Salidas.</span>
           </div>
+        ) : null}
+        {finished.length ? (
+          <>
+            <button className="tk-done-t" type="button" aria-expanded={showDone} onClick={() => setShowDone((v) => !v)}>
+              {showDone ? "Ocultar" : "Ver"} {finishedLabel(finished)}
+            </button>
+            {showDone ? finished.map(renderRow) : null}
+          </>
         ) : null}
       </div>
       <div className="tk-verbs" aria-label="Acciones frecuentes">
@@ -845,6 +858,15 @@ function Plan({ actions, verbs, busy, onApprove, onApproveStep, onRevokeStep, on
       </div>
     </>
   );
+}
+
+const FINISHED_STATES: PlannedAction["state"][] = ["done", "skipped", "rejected"];
+
+// "30 hechos/saltados": the count, then only the kinds that exist.
+function finishedLabel(finished: PlannedAction[]): string {
+  const kinds: [PlannedAction["state"], string][] = [["done", "hechos"], ["skipped", "saltados"], ["rejected", "no hechos"]];
+  const words = kinds.filter(([s]) => finished.some((a) => a.state === s)).map(([, w]) => w);
+  return `${finished.length} ${words.join("/")}`;
 }
 
 const ACTION_STATE: Record<string, string> = { rejected: "no se hará", running: "en curso", done: "hecho", failed: "falló", skipped: "saltado", approved: "aprobado", planned: "" };

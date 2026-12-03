@@ -913,6 +913,27 @@
   font-size: 12px;
   color: var(--mute);
 }
+/* Finished steps (hecho, saltado, no se hará) fold behind one quiet text toggle at the end of the plan. */
+.tk-done-t {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  color: var(--mute);
+  text-align: left;
+  cursor: pointer;
+}
+.tk-done-t:hover {
+  background: var(--deep);
+}
+.tk-done-t:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
 .tk-verbs {
   display: flex;
   flex-wrap: wrap;
