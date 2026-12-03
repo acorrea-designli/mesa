@@ -934,6 +934,14 @@
   outline: 2px solid var(--ink);
   outline-offset: -2px;
 }
+/* Outside a card (salida chips, older versions of a file): the same quiet text, no row and no top rule. */
+.tk-done-t.loose {
+  display: inline-block;
+  width: auto;
+  padding: 4px 6px;
+  border-top: 0;
+  border-radius: var(--r-control);
+}
 .tk-verbs {
   display: flex;
   flex-wrap: wrap;

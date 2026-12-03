@@ -31,3 +31,6 @@ export function reviewTargets(atts: Attachment[]): Map<string, string> {
   for (const d of groupDocuments(atts)) for (const v of d.versions) out.set(v.id, d.latest.id);
   return out;
 }
+
+/** A newer version of its document replaced it (t280): the thread folds it. The latest version and a lone file never are. */
+export const isObsolete = (latest: Map<string, string>, a: Pick<Attachment, "id">): boolean => (latest.get(a.id) ?? a.id) !== a.id;
