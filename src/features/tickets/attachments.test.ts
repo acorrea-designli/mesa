@@ -1,7 +1,7 @@
 // t135: where a thread shows each attachment.
 import { describe, expect, it } from "vitest";
 import type { Attachment } from "@/lib/domain/types";
-import { isPdf, latestPdfs, placeAttachments, reviewTargets } from "./attachments";
+import { isObsolete, isPdf, latestPdfs, placeAttachments, reviewTargets } from "./attachments";
 
 const att = (id: string, messageId: string | null, mime = "application/pdf", versionOf: string | null = null, version = 1): Attachment => ({
   id,
@@ -65,5 +65,11 @@ describe("versions (t190)", () => {
     expect(t.get("a")).toBe("a3");
     expect(t.get("a2")).toBe("a3");
     expect(t.get("b")).toBe("b");
+  });
+
+  it("calls obsolete only a version a newer one replaced (t280)", () => {
+    const t = reviewTargets(list);
+    expect(["a", "a2", "a3", "b"].filter((id) => isObsolete(t, { id }))).toEqual(["a", "a2"]);
+    expect(isObsolete(new Map(), { id: "unknown" })).toBe(false);
   });
 });

@@ -16,7 +16,9 @@ import { IcBack, IcCheck, IcEngram, IcExternal, IcFile, IcUndo } from "@/feature
 import { ApiError } from "@/features/salidas/api";
 import { classify, normalizeUrl } from "@/lib/domain/links";
 import { ticketApi } from "./api";
-import { latestPdfs, placeAttachments, reviewTargets } from "./attachments";
+import { isObsolete, latestPdfs, placeAttachments, reviewTargets } from "./attachments";
+import { FoldToggle } from "./FoldToggle";
+import { FINISHED_STEPS, finishedSalidasLabel, finishedStepsLabel, olderVersionsLabel, splitSalidas } from "./fold";
 import { ReviewPdf } from "./ReviewPdf";
 import { DirLine, dirLabel, hm, statusLabel } from "./bits";
 import { KnownTickets, Linked } from "./Linkified";
@@ -272,6 +274,14 @@ export function Thread({ data, listening, pick, verbs, onChanged, focusMode, onT
   // One entry per document (t190): "Revisar" opens the latest version of it.
   const pdfs = useMemo(() => latestPdfs(t.attachments), [t.attachments]);
   const latest = useMemo(() => reviewTargets(t.attachments), [t.attachments]);
+  // Salidas still to act on show as chips; the ones that went out or were cancelled fold behind one toggle (t280).
+  const salidaLinks = useMemo(() => splitSalidas(data.salidas), [data.salidas]);
+  const salidaLink = (s: ThreadData["salidas"][number]) => (
+    <Link key={s.id} className={`lk ${srcClass(s.source)}`} href={`/salidas?s=${s.id}`}>
+      <span className="ln" style={{ background: "var(--c)", width: 12, height: 4 }} />
+      Salida · {s.title} · {s.simulated && s.status === "sent" ? "simulado · no salió" : (s.status === "draft_created" && s.source === "basecamp" ? "borrador en Basecamp" : (SAL_STATUS[s.status] ?? s.status))}
+    </Link>
+  );
   const closed = t.status === "closed";
   // Claude replies that repeat the review card (older ones, from before hook G12) fold under it.
   const cardFindings = data.reviews.flatMap((r) => r.findings);
@@ -462,12 +472,12 @@ export function Thread({ data, listening, pick, verbs, onChanged, focusMode, onT
 
           {data.salidas.length ? (
             <div className="tk-sal">
-              {data.salidas.map((s) => (
-                <Link key={s.id} className={`lk ${srcClass(s.source)}`} href={`/salidas?s=${s.id}`}>
-                  <span className="ln" style={{ background: "var(--c)", width: 12, height: 4 }} />
-                  Salida · {s.title} · {s.simulated && s.status === "sent" ? "simulado · no salió" : (s.status === "draft_created" && s.source === "basecamp" ? "borrador en Basecamp" : (SAL_STATUS[s.status] ?? s.status))}
-                </Link>
-              ))}
+              {salidaLinks.live.map(salidaLink)}
+              {salidaLinks.finished.length ? (
+                <FoldToggle loose label={finishedSalidasLabel(salidaLinks.finished)}>
+                  {salidaLinks.finished.map(salidaLink)}
+                </FoldToggle>
+              ) : null}
             </div>
           ) : null}
 
@@ -658,21 +668,26 @@ function Sources({ refs, titles, owner, item, related }: { refs: TicketRef[]; ti
 /** `latest` maps an attachment to the newest version of its document (t190): "Revisar" always opens that one. */
 function Files({ atts, ticketId, latest }: { atts: Attachment[]; ticketId: string; latest: Map<string, string> }) {
   if (!atts.length) return null;
+  // A version a newer one replaced folds behind a quiet toggle (t280); the current version stays in view.
+  const current = atts.filter((a) => !isObsolete(latest, a));
+  const older = atts.filter((a) => isObsolete(latest, a));
+  const row = (a: Attachment) => (
+    <span key={a.id} className="tk-att-row">
+      <a className="tk-att" href={`/api/tickets/${ticketId}/attachments/${a.id}`} target="_blank" rel="noreferrer">
+        <IcFile />
+        <span className="tk-att-t">{a.filename}</span> {a.version > 1 ? <em className="tk-ver">v{a.version}</em> : null} <small>{fmtSize(a.size)}</small>{a.approvedAt ? <small className="tk-appr"> · Aprobado</small> : null}
+      </a>
+      {a.mime === "application/pdf" ? (
+        <Link className="tk-att tk-review" href={`/tickets/${ticketId}/pdf/${latest.get(a.id) ?? a.id}`} aria-label={`Revisar ${a.filename}`}>
+          Revisar
+        </Link>
+      ) : null}
+    </span>
+  );
   return (
     <div className="tk-files">
-      {atts.map((a) => (
-        <span key={a.id} className="tk-att-row">
-          <a className="tk-att" href={`/api/tickets/${ticketId}/attachments/${a.id}`} target="_blank" rel="noreferrer">
-            <IcFile />
-            <span className="tk-att-t">{a.filename}</span> {a.version > 1 ? <em className="tk-ver">v{a.version}</em> : null} <small>{fmtSize(a.size)}</small>{a.approvedAt ? <small className="tk-appr"> · Aprobado</small> : null}
-          </a>
-          {a.mime === "application/pdf" ? (
-            <Link className="tk-att tk-review" href={`/tickets/${ticketId}/pdf/${latest.get(a.id) ?? a.id}`} aria-label={`Revisar ${a.filename}`}>
-              Revisar
-            </Link>
-          ) : null}
-        </span>
-      ))}
+      {current.map(row)}
+      {older.length ? <FoldToggle loose label={olderVersionsLabel(older.length)}>{older.map(row)}</FoldToggle> : null}
     </div>
   );
 }
@@ -766,11 +781,10 @@ function LiveTrackSmall() {
 
 function Plan({ actions, verbs, busy, onApprove, onApproveStep, onRevokeStep, onVerb }: { ticketId: string; actions: PlannedAction[]; verbs: string[]; busy: boolean; onApprove: (reject: string[]) => void; onApproveStep: (a: PlannedAction) => void; onRevokeStep: (a: PlannedAction) => void; onVerb: (v: string) => void }) {
   const [reject, setReject] = useState<string[]>([]);
-  const [showDone, setShowDone] = useState(false);
   const waiting = actions.filter((a) => a.state === "planned");
   // Only open steps stay in view (planned, approved, running, failed); finished ones fold behind one quiet toggle.
-  const open = actions.filter((a) => !FINISHED_STATES.includes(a.state));
-  const finished = actions.filter((a) => FINISHED_STATES.includes(a.state));
+  const open = actions.filter((a) => !FINISHED_STEPS.includes(a.state));
+  const finished = actions.filter((a) => FINISHED_STEPS.includes(a.state));
   const renderRow = (a: PlannedAction) => {
       const [head, ...tail] = a.label.split(" · ");
       const detail = typeof a.target.detail === "string" ? a.target.detail : "";
@@ -840,14 +854,7 @@ function Plan({ actions, verbs, busy, onApprove, onApproveStep, onRevokeStep, on
             <span>Lo que escribe a un cliente pasa por Salidas.</span>
           </div>
         ) : null}
-        {finished.length ? (
-          <>
-            <button className="tk-done-t" type="button" aria-expanded={showDone} onClick={() => setShowDone((v) => !v)}>
-              {showDone ? "Ocultar" : "Ver"} {finishedLabel(finished)}
-            </button>
-            {showDone ? finished.map(renderRow) : null}
-          </>
-        ) : null}
+        {finished.length ? <FoldToggle label={finishedStepsLabel(finished)}>{finished.map(renderRow)}</FoldToggle> : null}
       </div>
       <div className="tk-verbs" aria-label="Acciones frecuentes">
         {verbs.map((v) => (
@@ -858,15 +865,6 @@ function Plan({ actions, verbs, busy, onApprove, onApproveStep, onRevokeStep, on
       </div>
     </>
   );
-}
-
-const FINISHED_STATES: PlannedAction["state"][] = ["done", "skipped", "rejected"];
-
-// "30 hechos/saltados": the count, then only the kinds that exist.
-function finishedLabel(finished: PlannedAction[]): string {
-  const kinds: [PlannedAction["state"], string][] = [["done", "hechos"], ["skipped", "saltados"], ["rejected", "no hechos"]];
-  const words = kinds.filter(([s]) => finished.some((a) => a.state === s)).map(([, w]) => w);
-  return `${finished.length} ${words.join("/")}`;
 }
 
 const ACTION_STATE: Record<string, string> = { rejected: "no se hará", running: "en curso", done: "hecho", failed: "falló", skipped: "saltado", approved: "aprobado", planned: "" };
