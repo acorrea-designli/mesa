@@ -653,10 +653,10 @@
 .tk-md {
   min-width: 0;
 }
-.tk-md > :is(p, ul, ol, pre) {
+.tk-md > :is(p, ul, ol, pre, .tk-md-table) {
   margin: 0;
 }
-.tk-md > :is(p, ul, ol, pre) + :is(p, ul, ol, pre) {
+.tk-md > :is(p, ul, ol, pre, .tk-md-table) + :is(p, ul, ol, pre, .tk-md-table) {
   margin-top: 6px;
 }
 .tk-md > p + p {
@@ -712,6 +712,57 @@
 .tk-md-pre:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
+}
+/* A Markdown table (t363): the box scrolls sideways, so a wide table never widens the thread (the phone included);
+   the table is as wide as its content needs and no narrower than its words. Hairlines and mute header text only. */
+.tk-md-table {
+  max-width: 100%;
+  margin: 6px 0;
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  white-space: normal;
+}
+.tk-md-table:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.tk-md-table table {
+  width: fit-content;
+  min-width: 100%;
+  border-collapse: collapse;
+}
+.tk-md-table :is(th, td) {
+  min-width: 6em;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+.tk-md-table th {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--mute);
+  border-bottom: 1px solid var(--rule);
+  background: var(--raise);
+}
+.tk-md-table td {
+  color: var(--ink);
+}
+.tk-md-table :is(.tk-md-code, .tk-ck-code) {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+.tk-md-table tbody tr + tr td {
+  border-top: 1px solid var(--rule2);
+}
+.tk-md-table :is(th, td)[data-align="center"] {
+  text-align: center;
+}
+.tk-md-table :is(th, td)[data-align="right"] {
+  text-align: right;
 }
 /* a Claude reply that repeats the review card: first line, the rest behind a closed toggle */
 .tk-fold {

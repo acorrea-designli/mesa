@@ -76,6 +76,34 @@ export function Markdown({ text, className, copyable }: { text: string; classNam
               <code>{b.v}</code>
             </pre>
           )
+        ) : b.t === "table" ? (
+          // Scrolls sideways inside its own box, so a wide table never widens the thread; focusable so a keyboard can scroll it.
+          <div key={i} className="tk-md-table" role="region" tabIndex={0} aria-label="Tabla">
+            <table>
+              <thead>
+                <tr>
+                  {b.head.map((c, j) => (
+                    <th key={j} scope="col" data-align={b.align[j] ?? undefined}>
+                      <Spans inline={c} say={say} />
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              {b.rows.length ? (
+                <tbody>
+                  {b.rows.map((r, j) => (
+                    <tr key={j}>
+                      {r.map((c, k) => (
+                        <td key={k} data-align={b.align[k] ?? undefined}>
+                          <Spans inline={c} say={say} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              ) : null}
+            </table>
+          </div>
         ) : b.t === "ul" ? (
           <ul key={i}>
             {b.items.map((it, j) => (

@@ -4,6 +4,7 @@ import { BrokenLine, DirectionMarker, Interchange, LineStub, Ring, SourceDot } f
 import { Sheet, SplitApprove, Tabs, useToast } from "@/components/ui/interactive";
 import { Btn, Chip, ContextQuote, ExactText, Kind, Label, LinkChip, StatusTag } from "@/components/ui/primitives";
 import { ChecklistCard } from "@/features/tickets/ChecklistCard";
+import { Markdown } from "@/features/tickets/MarkdownView";
 import { QuestionCard } from "@/features/tickets/QuestionCard";
 import type { Picks } from "@/features/tickets/card";
 import { UsageBlock } from "@/features/usage/UsageBlock";
@@ -161,6 +162,24 @@ const KIT_STEPS: TicketStep[] = [
   }),
   KIT_STEP(4, "Avísale a Claude cuando esté listo", {}),
 ];
+// A Markdown table as a message carries it (t363): the three alignments, inline code, bold, a link and a bare ticket ref.
+const KIT_TABLE = [
+  "Así quedó el reparto:",
+  "",
+  "| Ticket | Estado | Avance |",
+  "| :--- | :---: | ---: |",
+  "| t363 | **en revisión** | 80% |",
+  "| t280 | `working` | 45% |",
+  "| [be#478](https://github.com/7-Arrow/dre-backend/pull/478) | cerrado | 100% |",
+  "",
+  "Quedan dos por revisar.",
+].join("\n");
+const KIT_TABLE_WIDE = [
+  "| Archivo | Qué cambia | Comando | Estado | Responsable | Notas |",
+  "|---|---|---|---|---|---|",
+  "| `src/features/tickets/markdown.ts` | parser de tablas | `pnpm exec vitest run` | hecho | dev-t363 | una pasada por línea, sin retroceso |",
+  "| `src/features/tickets/MarkdownView.tsx` | dibuja la tabla | `pnpm check` | en revisión | reviewer-t363 | el contenedor se desplaza en horizontal |",
+].join("\n");
 const kitList = (steps: TicketStep[]): Checklist => groupChecklists(steps)[0]!;
 
 function KitChecklist() {
@@ -294,6 +313,22 @@ export function KitDemo() {
       <section>
         <Label>Checklist de pasos: hecho por {ownerName}, verificado por Claude, abierto con detalle y código; todo hecho y cerrado; y uno que falla al marcar</Label>
         <KitChecklist />
+      </section>
+
+      <section>
+        <Label>Tabla Markdown en un mensaje: alineada, con código, negrita y enlaces; y una ancha que se desplaza sola</Label>
+        <div className="kit-line" style={{ alignItems: "flex-start" }}>
+          <div className="kit-card">
+            <div className="tk-msg">
+              <Markdown className="tk-md" text={KIT_TABLE} />
+            </div>
+          </div>
+          <div className="kit-card">
+            <div className="tk-msg">
+              <Markdown className="tk-md" text={KIT_TABLE_WIDE} />
+            </div>
+          </div>
+        </div>
       </section>
 
       <section>

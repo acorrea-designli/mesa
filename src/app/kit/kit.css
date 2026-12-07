@@ -11,6 +11,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 .kit-list {
   display: grid;
@@ -42,4 +43,5 @@
 .kit-card {
   flex: 1 1 360px;
   max-width: 560px;
+  min-width: 0;
 }
