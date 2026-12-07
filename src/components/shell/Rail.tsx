@@ -8,11 +8,13 @@ import { NotifyToggle, SoundToggle } from "@/features/notify/NotifyToggle";
 import { ThemeToggle } from "../ui/interactive";
 import { DeckLine } from "@/features/deck/DeckLine";
 import { UsageLine } from "@/features/usage/UsageLine";
-import { useLiveRefresh } from "@/lib/live/useLive";
+import { useRouter } from "next/navigation";
+import { LIVE_DEBOUNCE_MS, queueLiveRefresh, ROUTER_GROUP } from "@/lib/live/refresh";
+import { isCatchUp, refreshIfUp, useLive } from "@/lib/live/useLive";
 import { usePress } from "@/lib/motion";
 import type { SourceHealth } from "./health";
 import { SourceHealthList } from "./SourceHealthList";
-import { useCounts } from "./counts";
+import { COUNT_TYPES, COUNTS_GROUP, useCounts, useReloadCounts } from "./counts";
 
 export type { SourceHealth } from "./health";
 
@@ -29,6 +31,10 @@ export const NAV = [
 /** The phone tab bar (t152): Proyectos takes Calendario's place, which moves into the Más sheet. */
 export const PHONE_NAV = NAV.filter((n) => n.href !== "/calendario");
 
+/** Changes that refresh the page from the Rail: the Fuentes rows and the Proyectos count. */
+const PAGE_TYPES = ["source", "proyectos"];
+const RAIL_TYPES = [...PAGE_TYPES, ...COUNT_TYPES.filter((t) => !PAGE_TYPES.includes(t))];
+
 export const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
 export function Rail({ counts: serverCounts, health = [] }: { counts: Counts; health?: (SourceHealth & { name: string })[] }) {
@@ -39,7 +45,21 @@ export function Rail({ counts: serverCounts, health = [] }: { counts: Counts; he
   // The Fuentes rows change with the clock and with sessions, not only with writes (health-ticker.ts):
   // refresh on source changes on every screen, including those with no live refresh of their own. "proyectos" keeps
   // the Proyectos count current when the GitHub Projects reader writes the cache.
-  useLiveRefresh({ entityTypes: ["source", "proyectos"] });
+  // The same stream keeps the nav counts current (COUNT_TYPES): a count changes with writes of screens that do not
+  // refresh for them, and a stream per tab is all the tunnel's HTTP/1.1 sockets can spare.
+  const router = useRouter();
+  const reloadCounts = useReloadCounts();
+  useLive(
+    (c) => {
+      const catchUp = isCatchUp(c);
+      if (catchUp || PAGE_TYPES.includes(c.entityType)) {
+        queueLiveRefresh(ROUTER_GROUP, () => refreshIfUp(() => router.refresh()), LIVE_DEBOUNCE_MS, catchUp);
+      } else {
+        queueLiveRefresh(COUNTS_GROUP, reloadCounts); // a page refresh brings the counts too
+      }
+    },
+    { entityTypes: RAIL_TYPES },
+  );
   return (
     <aside className="rail" ref={ref} aria-label="Navegación">
       <div className="brand">
