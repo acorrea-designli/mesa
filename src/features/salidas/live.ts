@@ -16,9 +16,10 @@ export const TICKETS_TYPES = ["ticket", "handoff", "agent", "question", "action"
 
 /**
  * What Salidas shows: the queue and Historial (salidas), the ticket and handoffs behind each
- * card, the chips under the composer and the "source down" notice.
+ * card, the chips under the composer, the "source down" notice, and the review card actions that
+ * create GitHub salidas.
  */
-export const SALIDAS_TYPES = ["salida", "ticket", "handoff", "chip", "source"];
+export const SALIDAS_TYPES = ["salida", "ticket", "handoff", "chip", "source", "review"];
 
 /** Calls `cb` on every change on the board (`pollMs` only applies to the polling fallback). */
 export function useLive(cb: (e: LiveEvent) => void, pollMs = 5000): void {

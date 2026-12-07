@@ -33,8 +33,11 @@ export const HOY_TYPES = [
   "calendar",
 ];
 
-/** What the Tablero shows: the cards (tasks and their linked items), minus the ignored projects. */
-export const TABLERO_TYPES = ["task", "item", "ignored_project"];
+/**
+ * What the Tablero shows: the cards (tasks and their linked items), minus the ignored projects, and
+ * the owner chip of each card, which comes from its ticket (status, pause) and the ticket's team.
+ */
+export const TABLERO_TYPES = ["task", "item", "ignored_project", "ticket", "agent"];
 
 export interface Connection {
   offline: boolean;

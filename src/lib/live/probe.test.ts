@@ -3,6 +3,7 @@ import { changeFromRequest } from "./bus";
 import { markStreamDown, markStreamUp, refreshIfUp, streamNeedsProbe } from "./useLive";
 import { HOY_TYPES, TABLERO_TYPES } from "@/features/hoy/useLive";
 import { SALIDAS_TYPES, TICKETS_TYPES } from "@/features/salidas/live";
+import { COUNT_TYPES } from "@/components/shell/counts";
 
 const fetchMock = vi.fn();
 beforeEach(() => {
@@ -66,7 +67,8 @@ describe("entity types of the live refreshes", () => {
       expect(HOY_TYPES).toContain(t);
     }
     // Tablero
-    for (const t of [type("POST", "/api/tasks"), type("PATCH", "/api/tasks/ta_1"), type("POST", "/api/items/upsert"), type("POST", "/api/ignored-projects")]) {
+    // (ticket and team: the owner chip of a card comes from its ticket and the ticket's team)
+    for (const t of [type("POST", "/api/tasks"), type("PATCH", "/api/tasks/ta_1"), type("POST", "/api/items/upsert"), type("POST", "/api/ignored-projects"), type("POST", "/api/tickets/t1/transition"), type("POST", "/api/team")]) {
       expect(TABLERO_TYPES).toContain(t);
     }
     // Tickets
@@ -74,7 +76,7 @@ describe("entity types of the live refreshes", () => {
       expect(TICKETS_TYPES).toContain(t);
     }
     // Salidas
-    for (const t of [type("POST", "/api/salidas/sa_1/versions"), type("POST", "/api/salidas/sa_1/transition"), type("POST", "/api/tickets/t1/messages"), type("POST", "/api/handoffs"), type("POST", "/api/chips")]) {
+    for (const t of [type("POST", "/api/reviews/rv_1/actions"), type("POST", "/api/salidas/sa_1/versions"), type("POST", "/api/salidas/sa_1/transition"), type("POST", "/api/tickets/t1/messages"), type("POST", "/api/handoffs"), type("POST", "/api/chips")]) {
       expect(SALIDAS_TYPES).toContain(t);
     }
     expect(SALIDAS_TYPES).toContain("source"); // "a source is down" notice
@@ -83,11 +85,11 @@ describe("entity types of the live refreshes", () => {
   it("changes a screen does not show do not refresh it", () => {
     expect(HOY_TYPES).not.toContain("agent");
     expect(HOY_TYPES).not.toContain("proyectos");
-    expect(TABLERO_TYPES).not.toContain("ticket");
     expect(TABLERO_TYPES).not.toContain("source");
     expect(TICKETS_TYPES).not.toContain("source");
     expect(TICKETS_TYPES).not.toContain("task");
     expect(SALIDAS_TYPES).not.toContain("task");
+    expect(COUNT_TYPES).not.toContain("agent");
     expect(SALIDAS_TYPES).not.toContain("item");
   });
 });

@@ -12,6 +12,7 @@ import { useLiveRefresh } from "@/lib/live/useLive";
 import { usePress } from "@/lib/motion";
 import type { SourceHealth } from "./health";
 import { SourceHealthList } from "./SourceHealthList";
+import { useCounts } from "./counts";
 
 export type { SourceHealth } from "./health";
 
@@ -30,8 +31,9 @@ export const PHONE_NAV = NAV.filter((n) => n.href !== "/calendario");
 
 export const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
-export function Rail({ counts, health = [] }: { counts: Counts; health?: (SourceHealth & { name: string })[] }) {
+export function Rail({ counts: serverCounts, health = [] }: { counts: Counts; health?: (SourceHealth & { name: string })[] }) {
   const path = usePathname();
+  const counts = useCounts(serverCounts);
   const { ownerName } = useIdentity();
   const ref = usePress<HTMLElement>(".nav");
   // The Fuentes rows change with the clock and with sessions, not only with writes (health-ticker.ts):

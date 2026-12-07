@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ECHO_MS, isEcho, LIVE_DEBOUNCE_MS, noteLocalRefresh, queueLiveRefresh, resetRefreshState, ROUTER_GROUP } from "./refresh";
+import { ECHO_MS, GRACE_MS, isEcho, LIVE_DEBOUNCE_MS, noteLocalRefresh, queueLiveRefresh, resetRefreshState, ROUTER_GROUP } from "./refresh";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -66,6 +66,27 @@ describe("echo of the window's own write", () => {
     queueLiveRefresh(ROUTER_GROUP, live);
     vi.advanceTimersByTime(LIVE_DEBOUNCE_MS);
     expect(live).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds a change that arrives after the grace and refreshes once when the echo window closes", () => {
+    const live = vi.fn();
+    noteLocalRefresh();
+    vi.advanceTimersByTime(GRACE_MS + 100); // someone else's change, not the echo
+    queueLiveRefresh(ROUTER_GROUP, live);
+    queueLiveRefresh(ROUTER_GROUP, live);
+    vi.advanceTimersByTime(ECHO_MS - GRACE_MS - 100 - 10);
+    expect(live).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(20);
+    expect(live).toHaveBeenCalledTimes(1);
+  });
+
+  it("a change inside the grace is the echo and leaves no trailing refresh", () => {
+    const live = vi.fn();
+    noteLocalRefresh();
+    vi.advanceTimersByTime(GRACE_MS - 50);
+    queueLiveRefresh(ROUTER_GROUP, live);
+    vi.advanceTimersByTime(ECHO_MS * 2);
+    expect(live).not.toHaveBeenCalled();
   });
 
   it("never swallows a reconnect or poll change, which carries what the stream missed", () => {

@@ -7,6 +7,7 @@ import { LineStub } from "../line/Line";
 import { isActive, PHONE_NAV } from "./Rail";
 import type { SourceHealth } from "./health";
 import { SettingsSheet } from "./SettingsSheet";
+import { useCounts } from "./counts";
 
 /**
  * Phone bottom tab bar (replaces the rail at <= 720px): each tab is a line stub at 30% that goes full ink when active.
@@ -15,15 +16,22 @@ import { SettingsSheet } from "./SettingsSheet";
  *
  * A tap marks its tab active in the same frame, before the route's server components arrive (a round trip through
  * the tunnel); the page area shows src/app/loading.tsx meanwhile. The mark falls back to the real path when the
- * navigation ends, or after TAP_MS if it never does.
+ * path changes, or after TAP_MS if the navigation never ends.
  */
 const TAP_MS = 5000;
 
-export function PhoneTabs({ counts, health = [] }: { counts: Counts; health?: (SourceHealth & { name: string })[] }) {
+export function PhoneTabs({ counts: serverCounts, health = [] }: { counts: Counts; health?: (SourceHealth & { name: string })[] }) {
   const path = usePathname();
+  const counts = useCounts(serverCounts);
   const [more, setMore] = useState(false);
-  const [tapped, setTapped] = useState<{ href: string; from: string } | null>(null);
-  const shown = tapped && tapped.from === path ? tapped.href : path;
+  const [tapped, setTapped] = useState<string | null>(null);
+  // The mark ends with the navigation: when the path changes it is cleared, so a swipe back never lights a stale tab.
+  const [lastPath, setLastPath] = useState(path);
+  if (lastPath !== path) {
+    setLastPath(path);
+    setTapped(null);
+  }
+  const shown = tapped ?? path;
   useEffect(() => {
     if (!tapped) return;
     const id = window.setTimeout(() => setTapped(null), TAP_MS);
@@ -42,7 +50,7 @@ export function PhoneTabs({ counts, health = [] }: { counts: Counts; health?: (S
               aria-current={on ? "page" : undefined}
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                setTapped({ href: n.href, from: path });
+                setTapped(n.href);
               }}
             >
               <span className="ln-wrap" style={{ opacity: on ? 1 : 0.3 }}>
