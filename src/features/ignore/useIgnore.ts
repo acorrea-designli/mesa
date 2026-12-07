@@ -2,7 +2,7 @@
 // Ignore / un-ignore a project from Hoy or Tablero, with the undo toast. Every write stamps
 // lastInteractionAt server side and is published on /api/stream, so other open screens
 // refresh too; this one refreshes right away.
-import { useRouter } from "next/navigation";
+import { useLocalRefresh } from "@/lib/live/useLive";
 import { useCallback } from "react";
 import { useToast } from "@/components/ui/interactive";
 import type { IgnoredProject } from "@/lib/domain/ignore";
@@ -19,14 +19,14 @@ const add = (t: Pick<IgnoreTarget, "source" | "project" | "label"> | Pick<Ignore
 const remove = (id: string) => send(`/api/ignored-projects/${encodeURIComponent(id)}`, "DELETE") as Promise<IgnoredProject>;
 
 export function useIgnore() {
-  const router = useRouter();
+  const refresh = useLocalRefresh();
   const toast = useToast();
 
   const ignore = useCallback(
     async (t: IgnoreTarget) => {
       try {
         const { ignored } = await add(t);
-        router.refresh();
+        refresh();
         toast({
           text: "Proyecto ignorado",
           duration: 8000,
@@ -34,7 +34,7 @@ export function useIgnore() {
             label: "Deshacer",
             onClick: () =>
               void remove(ignored.id)
-                .then(() => router.refresh())
+                .then(() => refresh())
                 .catch(() => toast({ text: "No se pudo deshacer" })),
           },
         });
@@ -42,7 +42,7 @@ export function useIgnore() {
         toast({ text: "No se pudo ignorar el proyecto" });
       }
     },
-    [router, toast],
+    [refresh, toast],
   );
 
   /** Tablero batch bar: ignore every distinct project of the selection, one toast, one Deshacer. */
@@ -51,7 +51,7 @@ export function useIgnore() {
       if (!ts.length) return;
       try {
         const rows = await Promise.all(ts.map((t) => add(t)));
-        router.refresh();
+        refresh();
         toast({
           text: rows.length === 1 ? "Proyecto ignorado" : `${rows.length} proyectos ignorados`,
           duration: 8000,
@@ -59,7 +59,7 @@ export function useIgnore() {
             label: "Deshacer",
             onClick: () =>
               void Promise.all(rows.map((r) => remove(r.ignored.id)))
-                .then(() => router.refresh())
+                .then(() => refresh())
                 .catch(() => toast({ text: "No se pudo deshacer" })),
           },
         });
@@ -67,21 +67,21 @@ export function useIgnore() {
         toast({ text: "No se pudo ignorar el proyecto" });
       }
     },
-    [router, toast],
+    [refresh, toast],
   );
 
   const unignore = useCallback(
     async (r: IgnoredRow) => {
       try {
         await remove(r.id);
-        router.refresh();
+        refresh();
         toast({
           text: `«${r.label}» vuelve a Hoy`,
           action: {
             label: "Deshacer",
             onClick: () =>
               void add(r)
-                .then(() => router.refresh())
+                .then(() => refresh())
                 .catch(() => toast({ text: "No se pudo deshacer" })),
           },
         });
@@ -89,7 +89,7 @@ export function useIgnore() {
         toast({ text: "No se pudo dejar de ignorar" });
       }
     },
-    [router, toast],
+    [refresh, toast],
   );
 
   return { ignore, ignoreMany, unignore };

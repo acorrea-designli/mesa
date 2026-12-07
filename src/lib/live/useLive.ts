@@ -9,8 +9,15 @@
 // what they missed. If the stream cannot be held although the server is healthy (a proxy that
 // buffers, an old browser), it falls back to a poll: every `pollMs` it checks /api/health and,
 // only when that answers, calls `cb` with { entityType: "*", kind: "poll" }.
+//
+// A live refresh does not probe /api/health first while the stream is open: the change that
+// triggers it just arrived through the stream, which proves the way to Mesa is up (the probe was a
+// round trip on every refresh through the tunnel). refreshIfUp() probes only after the stream
+// failed, the tab woke up or the network came back (markStreamDown), until a probe or the
+// reopened stream shows Mesa is there again (markStreamUp).
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { LIVE_DEBOUNCE_MS, noteLocalRefresh, queueLiveRefresh, ROUTER_GROUP } from "./refresh";
 
 export interface LiveChange {
   entityType: string;
@@ -47,14 +54,39 @@ export async function serverUp(): Promise<boolean> {
   }
 }
 
+// True from the moment the stream (or the network) may have been lost until Mesa answers again.
+let needsProbe = false;
+
+/** The stream failed, the tab woke up or the network came back: the next live refresh probes first. */
+export function markStreamDown(): void {
+  needsProbe = true;
+}
+
+/** The stream is open again or /api/health answered: live refreshes go straight through. */
+export function markStreamUp(): void {
+  needsProbe = false;
+}
+
+/** Whether the next refreshIfUp() will probe /api/health (tests). */
+export function streamNeedsProbe(): boolean {
+  return needsProbe;
+}
+
 /**
- * Runs `refresh` (a router.refresh()) only if the server answers right now. A refresh queued by
- * a debounce can fire just after Mesa went away, and a failed router.refresh() navigates the tab
- * to the browser error page; dropped here, the stream's reconnect change refreshes later.
+ * Runs `refresh` (a router.refresh()) right away while the stream is known to be up. After the
+ * stream failed, the tab woke up or the network came back, it runs only if /api/health answers:
+ * a failed router.refresh() navigates the tab to the browser error page, so a refresh dropped here
+ * is better, and the stream's reconnect change refreshes later.
  */
 export function refreshIfUp(refresh: () => void): void {
+  if (!needsProbe) {
+    refresh();
+    return;
+  }
   void serverUp().then((up) => {
-    if (up) refresh();
+    if (!up) return;
+    needsProbe = false;
+    refresh();
   });
 }
 
@@ -87,7 +119,9 @@ export function useLive(cb: (c: LiveChange) => void, opts: LiveOptions = {}): vo
       down = false;
       poll = setInterval(() => {
         void serverUp().then((up) => {
-          if (up && !stopped) ref.current(POLL);
+          if (!up || stopped) return;
+          markStreamUp(); // the poll just proved it: its refresh does not probe again
+          ref.current(POLL);
         });
       }, pollMs);
     };
@@ -97,6 +131,7 @@ export function useLive(cb: (c: LiveChange) => void, opts: LiveOptions = {}): vo
       const src = new EventSource("/api/stream");
       es = src;
       src.addEventListener("ready", () => {
+        markStreamUp();
         healthyFails = 0;
         delay = PROBE_FIRST_MS;
         if (down) {
@@ -119,6 +154,7 @@ export function useLive(cb: (c: LiveChange) => void, opts: LiveOptions = {}): vo
         src.close();
         es = null;
         down = true;
+        markStreamDown();
         scheduleProbe(0);
       };
     };
@@ -144,8 +180,15 @@ export function useLive(cb: (c: LiveChange) => void, opts: LiveOptions = {}): vo
     const wake = () => {
       if (down && !poll) scheduleProbe(0);
     };
+    // A phone that comes back from the background or loses and regains the network may hold a dead
+    // socket that never reported an error: the next live refresh checks /api/health once.
+    const maybeStale = () => {
+      if (document.visibilityState === "visible") markStreamDown();
+    };
     window.addEventListener("online", wake);
+    window.addEventListener("online", markStreamDown);
     document.addEventListener("visibilitychange", wake);
+    document.addEventListener("visibilitychange", maybeStale);
 
     if (typeof EventSource === "undefined") startPolling();
     else open();
@@ -156,21 +199,34 @@ export function useLive(cb: (c: LiveChange) => void, opts: LiveOptions = {}): vo
       if (poll) clearInterval(poll);
       if (probeTimer) clearTimeout(probeTimer);
       window.removeEventListener("online", wake);
+      window.removeEventListener("online", markStreamDown);
       document.removeEventListener("visibilitychange", wake);
+      document.removeEventListener("visibilitychange", maybeStale);
     };
   }, [types, pollMs]);
+}
+
+/** A change that is not about one entity but about what the stream missed (reconnect, poll). */
+export const isCatchUp = (c: LiveChange): boolean => c.entityType === "*";
+
+/**
+ * router.refresh() for a write this window just made. Marks the refresh as local, so the change
+ * event the same write produces on the stream does not refresh the page a second time.
+ */
+export function useLocalRefresh(): () => void {
+  const router = useRouter();
+  return useCallback(() => {
+    noteLocalRefresh();
+    router.refresh();
+  }, [router]);
 }
 
 /** router.refresh() on changes, coalesced so a burst of writes refreshes once. */
 export function useLiveRefresh(opts: LiveOptions & { debounceMs?: number } = {}): void {
   const router = useRouter();
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const wait = opts.debounceMs ?? 250;
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
-  useLive(() => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => refreshIfUp(() => router.refresh()), wait);
-  }, opts);
+  const wait = opts.debounceMs ?? LIVE_DEBOUNCE_MS;
+  useLive(
+    (c) => queueLiveRefresh(ROUTER_GROUP, () => refreshIfUp(() => router.refresh()), wait, isCatchUp(c)),
+    opts,
+  );
 }

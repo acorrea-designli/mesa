@@ -118,6 +118,43 @@
   font-weight: 700;
 }
 
+/* ---------- route loading (src/app/loading.tsx) ---------- */
+/* On the phone the bars show in the same frame as the tap; on the desktop they wait 150 ms, so a
+   route that answers at once never flashes them. */
+.pg-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px 24px;
+  animation: pg-skel-in 0.15s ease-out 150ms backwards;
+}
+.pg-skel-bar {
+  display: block;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--rule);
+  animation: pg-skel-pulse 1.2s ease-in-out infinite;
+}
+.pg-skel-bar:first-child {
+  height: 22px;
+  margin-bottom: 8px;
+}
+@keyframes pg-skel-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pg-skel-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pg-skel-bar {
+    animation: none;
+  }
+}
+
 /* ---------- phone tab bar ---------- */
 .ph-tabs {
   display: none;
@@ -132,6 +169,10 @@
   }
   .work {
     padding-bottom: var(--phone-tabs-h);
+  }
+  .pg-skel {
+    padding: 20px 16px;
+    animation: none;
   }
   .ph-tabs {
     position: fixed;

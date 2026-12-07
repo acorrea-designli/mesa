@@ -4,14 +4,13 @@
 // Google; a requested meeting comes back as a calendar salida he signs. Spanish UI; the Calendario line colour is
 // `--ca`, the fifth source (DESIGN.md).
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { BrokenLine } from "@/components/line/Line";
 import { Btn } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/interactive";
 import { clockOf, dayLabel, type RepeatChoice } from "@/lib/domain/calendar";
 import { localDay } from "@/lib/domain/week";
-import { useLiveRefresh } from "@/lib/live/useLive";
+import { useLiveRefresh, useLocalRefresh } from "@/lib/live/useLive";
 import { call } from "@/features/salidas/api";
 import { MeetIcon, NextStrip, PeopleIcon, useNow } from "./NextStrip";
 import { agendaRows, calendarHref, healthPill, outsideNote, stations, weekNav, type AgendaRow, type Station, type WeekNav } from "./model";
@@ -79,7 +78,7 @@ export function CalendarView({ data }: { data: CalendarPageData }) {
 const weekTotal = (s: Station[]) => s.reduce((n, x) => n + x.count, 0);
 
 function RefreshButton() {
-  const router = useRouter();
+  const refresh = useLocalRefresh();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   async function run() {
@@ -87,7 +86,7 @@ function RefreshButton() {
     try {
       const { run } = await call<{ run: { state: string; error?: string } }>("/api/calendar/refresh", { body: {} });
       toast({ text: run.state === "ok" ? "Calendario actualizado" : `No se pudo leer: ${run.error ?? "sin respuesta"}` });
-      router.refresh();
+      refresh();
     } catch (err) {
       toast({ text: err instanceof Error ? err.message : "No se pudo actualizar" });
     } finally {
@@ -246,7 +245,7 @@ function Row({ r }: { r: AgendaRow }) {
 const QUICK = ["1:1 con Laura, 30 min", "Mañana a primera hora", "Con Meet"];
 
 function RequestPane({ requests }: { requests: MeetingRequest[] }) {
-  const router = useRouter();
+  const refresh = useLocalRefresh();
   const toast = useToast();
   const [text, setText] = useState("");
   const [repeat, setRepeat] = useState<RepeatChoice | "">("");
@@ -260,7 +259,7 @@ function RequestPane({ requests }: { requests: MeetingRequest[] }) {
       setText("");
       setRepeat("");
       toast({ text: `Pedido enviado a Claude · ${d.ref}` });
-      router.refresh();
+      refresh();
     } catch (err) {
       toast({ text: err instanceof Error ? err.message : "No se pudo enviar el pedido" });
     } finally {

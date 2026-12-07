@@ -1,7 +1,7 @@
 "use client";
 // Detail pane for a selected item (salidas use <SalidaApproval compact />).
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useLocalRefresh } from "@/lib/live/useLive";
 import { useState } from "react";
 import { Btn, ContextQuote, Kind, Label, LinkChip } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/interactive";
@@ -26,7 +26,7 @@ async function call(url: string, method: string, body?: unknown) {
 }
 
 export function ItemDetailPane({ d, health }: { d: ItemDetail; health?: SourceHealth }) {
-  const router = useRouter();
+  const refresh = useLocalRefresh();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const { ignore } = useIgnore();
@@ -37,7 +37,7 @@ export function ItemDetailPane({ d, health }: { d: ItemDetail; health?: SourceHe
     try {
       await fn();
       toast({ text: ok });
-      router.refresh();
+      refresh();
     } catch (e) {
       toast({ text: e instanceof Error ? e.message : "No se pudo" });
     } finally {
@@ -63,7 +63,7 @@ export function ItemDetailPane({ d, health }: { d: ItemDetail; health?: SourceHe
     try {
       const out = await hoyApi.dispatchItems([d.id]);
       toast({ text: dispatchToast(out.results, out.skipped.length) });
-      router.refresh();
+      refresh();
     } catch (e) {
       toast({ text: e instanceof Error ? e.message : "No se pudo pasar a Claude" });
     } finally {
@@ -238,7 +238,7 @@ export function FirstRunPane() {
 
 export function SetupList({ rows }: { rows: SetupRow[] }) {
   const toast = useToast();
-  const router = useRouter();
+  const refresh = useLocalRefresh();
   const [busy, setBusy] = useState<string | null>(null);
 
   const act = async (r: SetupRow) => {
@@ -252,7 +252,7 @@ export function SetupList({ rows }: { rows: SetupRow[] }) {
         await call("/api/sweep", "POST", { sources: [r.key] });
         toast({ text: `Claude está probando ${r.name}` });
       }
-      router.refresh();
+      refresh();
     } catch (e) {
       toast({ text: e instanceof Error ? e.message : "No se pudo" });
     } finally {

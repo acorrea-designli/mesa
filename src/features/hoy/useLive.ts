@@ -1,13 +1,43 @@
 "use client";
 // Live updates for Hoy and Tablero: refresh on every change pushed by /api/stream (SSE,
-// src/lib/live/useLive.ts), coalesced to one router.refresh() per burst. A light
-// /api/health ping tells the phone when the tunnel to the PC is down ("Sin conexión con tu PC").
+// src/lib/live/useLive.ts), coalesced to one router.refresh() per burst and only for the entity
+// types the screen shows. A light /api/health ping tells the phone when the tunnel to the PC is
+// down ("Sin conexión con tu PC").
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { refreshIfUp, useLive as useLiveStream } from "@/lib/live/useLive";
+import { isCatchUp, refreshIfUp, useLive as useLiveStream, type LiveChange } from "@/lib/live/useLive";
+import { LIVE_DEBOUNCE_MS, queueLiveRefresh, ROUTER_GROUP } from "@/lib/live/refresh";
 
 const HEALTH_MS = 15_000;
-const DEBOUNCE_MS = 250;
+
+/**
+ * What Hoy shows: items, the tasks and tickets behind them, the pending salidas, approvals and
+ * reviews that make a ticket need Andrés (plus its question cards, plan actions and handoffs),
+ * source health, ignored projects, the lead's focus, reminders and the calendar strip. A "team",
+ * "chip", "engram", "sweep" or "proyectos" change shows nothing here.
+ */
+export const HOY_TYPES = [
+  "item",
+  "task",
+  "ticket",
+  "salida",
+  "approval",
+  "review",
+  "question",
+  "action",
+  "handoff",
+  "source",
+  "ignored_project",
+  "lead",
+  "reminder",
+  "calendar",
+];
+
+/**
+ * What the Tablero shows: the cards (tasks and their linked items), minus the ignored projects, and
+ * the owner chip of each card, which comes from its ticket (status, pause) and the ticket's team.
+ */
+export const TABLERO_TYPES = ["task", "item", "ignored_project", "ticket", "agent"];
 
 export interface Connection {
   offline: boolean;
@@ -18,8 +48,8 @@ export interface Connection {
   retry: () => void;
 }
 
-/** Calls `onChange` (default: router.refresh) whenever something changes on the board. */
-export function useLive(onChange?: () => void): Connection {
+/** Calls `onChange` (default: router.refresh) whenever one of `entityTypes` changes on the board. */
+export function useLive(onChange?: () => void, entityTypes: string[] = HOY_TYPES): Connection {
   const router = useRouter();
   const cb = useRef(onChange);
   useEffect(() => {
@@ -32,26 +62,25 @@ export function useLive(onChange?: () => void): Connection {
   });
   const offlineRef = useRef(false);
 
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const refresh = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(
-      () =>
-        refreshIfUp(() => {
-          if (cb.current) cb.current();
-          else router.refresh();
-        }),
-      DEBOUNCE_MS,
-    );
-  }, [router]);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
+  // The router refresh shares one queue with the other live refreshers of the page (Rail, …).
+  const own = useRef({});
+  const refresh = useCallback(
+    (force = false) => {
+      queueLiveRefresh(
+        cb.current ? own.current : ROUTER_GROUP,
+        () =>
+          refreshIfUp(() => {
+            if (cb.current) cb.current();
+            else router.refresh();
+          }),
+        LIVE_DEBOUNCE_MS,
+        force,
+      );
     },
-    [],
+    [router],
   );
 
-  useLiveStream(refresh);
+  useLiveStream((c: LiveChange) => refresh(isCatchUp(c)), { entityTypes });
 
   const ping = useCallback(async () => {
     try {
@@ -60,7 +89,7 @@ export function useLive(onChange?: () => void): Connection {
       const wasOffline = offlineRef.current;
       offlineRef.current = false;
       setState({ offline: false, lastOk: new Date(), downSince: null });
-      if (wasOffline) refresh();
+      if (wasOffline) refresh(true);
     } catch {
       offlineRef.current = true;
       setState((s) => (s.offline ? s : { ...s, offline: true, downSince: new Date() }));

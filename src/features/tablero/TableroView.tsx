@@ -10,13 +10,14 @@
 // then shows its owner agent ("tl-t21 · En curso", "Claude · por asignar"), live over SSE.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useLocalRefresh } from "@/lib/live/useLive";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { BrokenLine, SourceDot } from "@/components/line/Line";
 import { Alert, Btn, FilesBadge, LinkChip, StatusTag } from "@/components/ui/primitives";
 import { Sheet, Tabs, useToast } from "@/components/ui/interactive";
 import { SOURCE_LABEL, STATION_LABEL, STATIONS, type Source, type Station } from "@/lib/domain/types";
 import { confirmPick, useArrive, useLift, usePress } from "@/lib/motion";
-import { useLive } from "../hoy/useLive";
+import { TABLERO_TYPES, useLive } from "../hoy/useLive";
 import type { TableroData } from "./data";
 import {
   applyMove,
@@ -205,8 +206,9 @@ const LONG_PRESS_MS = 450;
 const OPEN_STATIONS = STATIONS.filter((st) => st !== "done");
 
 export function TableroView({ data }: { data: TableroData }) {
-  useLive();
+  useLive(undefined, TABLERO_TYPES);
   const router = useRouter();
+  const refresh = useLocalRefresh();
   const toast = useToast();
   const [filter, setFilter] = useState<Source | "all">("all");
   const [query, setQuery] = useState("");
@@ -295,7 +297,7 @@ export function TableroView({ data }: { data: TableroData }) {
     try {
       await tableroApi.move(c.id, station);
       toast({ text: `«${c.title}» a ${STATION_LABEL[station]}${data.sandbox ? "" : " · Sin sincronizar hasta que GitHub confirme"}` });
-      router.refresh();
+      refresh();
     } catch {
       forget([c.id]);
       toast({ text: "No se pudo mover la tarjeta" });
@@ -307,11 +309,11 @@ export function TableroView({ data }: { data: TableroData }) {
     try {
       await tableroApi.restore(previous);
       toast({ text: `Deshecho · ${cardsLabel(previous.length)} de vuelta` });
-      router.refresh();
+      refresh();
     } catch {
       forget(previous.map((p) => p.id));
       toast({ text: "No se pudo deshacer" });
-      router.refresh();
+      refresh();
     }
   };
 
@@ -327,7 +329,7 @@ export function TableroView({ data }: { data: TableroData }) {
         duration: 8000,
         action: { label: "Deshacer", onClick: () => void undoMoves(r.previous) },
       });
-      router.refresh();
+      refresh();
     } catch {
       forget(ids);
       toast({ text: "No se pudieron mover las tarjetas" });
@@ -340,7 +342,7 @@ export function TableroView({ data }: { data: TableroData }) {
     try {
       const r = await tableroApi.dispatch(c.id);
       toast({ text: r.created ? `«${c.title}» para Claude · ${r.ticket.ref}` : `Ya está con Claude · ${r.ticket.ref}` });
-      router.refresh();
+      refresh();
     } catch (e) {
       toast({ text: e instanceof Error && e.message.includes("sample") ? "Los datos de muestra no se envían a Claude" : "No se pudo dar a Claude" });
     }
@@ -353,7 +355,7 @@ export function TableroView({ data }: { data: TableroData }) {
       const r = await tableroApi.dispatchMany(ids);
       clear();
       toast({ text: dispatchToast(r.results, r.skipped.length), duration: 6000 });
-      router.refresh();
+      refresh();
     } catch {
       toast({ text: "No se pudieron dar a Claude" });
     } finally {
@@ -417,7 +419,7 @@ export function TableroView({ data }: { data: TableroData }) {
   const retry = async () => {
     const res = await fetch("/api/github/sync", { method: "POST" }).catch(() => null);
     toast({ text: res?.ok ? "Reintentando la sincronización" : "La sincronización con GitHub aún no está disponible" });
-    router.refresh();
+    refresh();
   };
 
   // ---------- phone: long-press enters selection mode ----------
@@ -725,7 +727,7 @@ export function TableroView({ data }: { data: TableroData }) {
         />
       ) : null}
 
-      <NewTaskSheet open={newOpen} onClose={() => setNewOpen(false)} onCreated={() => router.refresh()} />
+      <NewTaskSheet open={newOpen} onClose={() => setNewOpen(false)} onCreated={() => refresh()} />
 
       <Sheet open={Boolean(moving)} onClose={() => setMoving(null)} title={moving ? `Mover «${moving.title}»` : "Mover"}>
         {moving ? (

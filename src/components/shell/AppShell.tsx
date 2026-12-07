@@ -9,6 +9,7 @@ import { TunnelStatus } from "@/features/phone/TunnelStatus";
 import { VersionBanner } from "@/features/version/VersionBanner";
 import { getSourceHealth } from "@/lib/integrations/health";
 import type { SourceHealth } from "./health";
+import { CountsProvider } from "./counts";
 import { PhoneTabs } from "./PhoneTabs";
 import { Rail } from "./Rail";
 import { SandboxBand } from "./SandboxBand";
@@ -38,12 +39,14 @@ export function AppShell({
   return (
     <div className="app">
       {sandbox ? <SandboxBand copy={sandbox.copy} /> : null}
-      <Rail counts={counts} health={sources} />
-      <TunnelStatus />
-      <main className="work" id="main">
-        {children}
-      </main>
-      <PhoneTabs counts={counts} health={sources} />
+      <CountsProvider initial={counts}>
+        <Rail counts={counts} health={sources} />
+        <TunnelStatus />
+        <main className="work" id="main">
+          {children}
+        </main>
+        <PhoneTabs counts={counts} health={sources} />
+      </CountsProvider>
       <InstallPrompt />
       <VersionBanner />
       <DeckPanel />
