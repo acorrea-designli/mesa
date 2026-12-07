@@ -751,6 +751,10 @@
 .tk-md-table td {
   color: var(--ink);
 }
+.tk-md-table :is(.tk-md-code, .tk-ck-code) {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
 .tk-md-table tbody tr + tr td {
   border-top: 1px solid var(--rule2);
 }

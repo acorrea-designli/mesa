@@ -175,10 +175,10 @@ const KIT_TABLE = [
   "Quedan dos por revisar.",
 ].join("\n");
 const KIT_TABLE_WIDE = [
-  "| Archivo | Qué cambia | Comando | Notas |",
-  "|---|---|---|---|",
-  "| `src/features/tickets/markdown.ts` | parser de tablas | `pnpm exec vitest run` | una pasada por línea, sin retroceso |",
-  "| `src/features/tickets/MarkdownView.tsx` | dibuja la tabla | `pnpm check` | el contenedor se desplaza en horizontal |",
+  "| Archivo | Qué cambia | Comando | Estado | Responsable | Notas |",
+  "|---|---|---|---|---|---|",
+  "| `src/features/tickets/markdown.ts` | parser de tablas | `pnpm exec vitest run` | hecho | dev-t363 | una pasada por línea, sin retroceso |",
+  "| `src/features/tickets/MarkdownView.tsx` | dibuja la tabla | `pnpm check` | en revisión | reviewer-t363 | el contenedor se desplaza en horizontal |",
 ].join("\n");
 const kitList = (steps: TicketStep[]): Checklist => groupChecklists(steps)[0]!;
 
