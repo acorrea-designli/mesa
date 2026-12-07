@@ -1,6 +1,6 @@
 // The small Markdown a checklist step's detail and a thread message may use (t124, t150), parsed to plain data so it is
 // tested without a browser and rendered as React elements only (no HTML is ever injected): paragraphs, "- " / "1. "
-// lists, fenced code blocks and, inside text, `inline code`, **bold** and [text](url). A link keeps its address only
+// lists, fenced code blocks, GFM tables (cells hold the same inline spans) and, inside text, `inline code`, **bold** and [text](url). A link keeps its address only
 // when it is an explicit http(s) one (links.ts decides); anything else stays text, as does any HTML.
 import { normalizeUrl } from "@/lib/domain/links";
 
@@ -15,7 +15,10 @@ export type Block =
   | { t: "ul"; items: Inline[][] }
   /** start: the number the list opens at, so a list split by a fence or a paragraph keeps counting. */
   | { t: "ol"; items: Inline[][]; start: number }
-  | { t: "code"; v: string; lang: string };
+  | { t: "code"; v: string; lang: string }
+  /** A GFM table: align has one entry per column; head and every row have exactly that many cells. */
+  | { t: "table"; align: Align[]; head: Inline[][]; rows: Inline[][][] };
+export type Align = "left" | "center" | "right" | null;
 
 // [text](url): the text has no brackets; the address has no spaces and may hold one level of (parens).
 const LINK_SRC = String.raw`\[[^\]\n]+\]\((?:[^\s()]|\([^\s()]*\))+\)`;
@@ -52,6 +55,64 @@ export function parseInline(s: string): Inline[] {
     else out.push(x);
   }
   return out;
+}
+
+/**
+ * The cells of one table line, as raw text. One pass over the characters (no backtracking): a pipe splits unless it is
+ * escaped ("\|", which becomes a literal pipe) or sits inside a `code` span; one leading and one trailing pipe are
+ * optional.
+ */
+function splitRow(line: string): string[] {
+  const s = line.trim();
+  const cells: string[] = [];
+  let cur = "";
+  let endedOnPipe = false;
+  for (let i = s.startsWith("|") ? 1 : 0; i < s.length; i++) {
+    const c = s[i]!;
+    endedOnPipe = false;
+    if (c === "\\" && s[i + 1] === "|") {
+      cur += "|";
+      i++;
+    } else if (c === "`") {
+      const close = s.indexOf("`", i + 1);
+      if (close < 0) cur += c;
+      else {
+        cur += s.slice(i, close + 1).replace(/\\\|/g, "|");
+        i = close;
+      }
+    } else if (c === "|") {
+      cells.push(cur);
+      cur = "";
+      endedOnPipe = true;
+    } else cur += c;
+  }
+  if (!endedOnPipe || cur !== "") cells.push(cur);
+  return cells;
+}
+
+/** The alignments a delimiter row ("---", ":---:", "---:") declares; null when the line is not a delimiter row. */
+function delimiterRow(line: string): Align[] | null {
+  if (!line.includes("|") || !/^[\s|:-]+$/.test(line)) return null;
+  const out: Align[] = [];
+  for (const cell of splitRow(line)) {
+    const c = cell.trim();
+    if (!/^:?-+:?$/.test(c)) return null;
+    const l = c.startsWith(":");
+    const r = c.endsWith(":");
+    out.push(l && r ? "center" : r ? "right" : l ? "left" : null);
+  }
+  return out.length ? out : null;
+}
+
+/** A table starts at a header line with a pipe whose next line is a delimiter row with as many columns. */
+function tableAt(lines: string[], i: number): { align: Align[]; head: string[] } | null {
+  const header = lines[i]!;
+  const next = lines[i + 1];
+  if (next === undefined || !header.includes("|")) return null;
+  const align = delimiterRow(next);
+  if (!align) return null;
+  const head = splitRow(header);
+  return head.length === align.length ? { align, head } : null;
 }
 
 const FENCE = /^\s{0,3}```\s*([\w+-]*)\s*$/;
@@ -101,6 +162,23 @@ export function parseDetail(text: string): Block[] {
     }
     if (!line.trim()) {
       flush();
+      continue;
+    }
+    const table = open && INDENTED.test(line) ? null : tableAt(lines, i);
+    if (table) {
+      flush();
+      const cols = table.align.length;
+      const cell = (raw: string) => parseInline(raw.trim());
+      const rows: Inline[][][] = [];
+      for (i += 2; i < lines.length; i++) {
+        const row = lines[i]!;
+        if (!row.includes("|") || FENCE.test(row)) break;
+        const cells = splitRow(row).slice(0, cols).map(cell);
+        while (cells.length < cols) cells.push([]);
+        rows.push(cells);
+      }
+      i--; // the line that ended the table is read again by the loop
+      out.push({ t: "table", align: table.align, head: table.head.map(cell), rows });
       continue;
     }
     if (open && INDENTED.test(line)) {
