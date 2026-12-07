@@ -11,7 +11,7 @@ import { IcClock } from "./icons";
 import { ago, destShort, rowLine, sourceLabel, sourceVar, stripStatus, undoOpen } from "./model";
 import { cx } from "./parts";
 import { SalidaCard } from "./SalidaCard";
-import { useLiveRefresh, useNow } from "./live";
+import { SALIDAS_TYPES, useLiveRefresh, useNow } from "./live";
 import type { SalidaView, SalidasData } from "./types";
 
 const UNDECIDED = new Set(["pending"]);
@@ -29,7 +29,7 @@ function setUrlSalida(id: string | null) {
 }
 
 export function SalidasScreen({ data, initial }: { data: SalidasData; initial?: string }) {
-  const refresh = useLiveRefresh();
+  const refresh = useLiveRefresh(SALIDAS_TYPES);
   const [order, setOrder] = useState<string[]>(() => data.items.map((s) => s.id));
   const [denied, setDenied] = useState<Set<string>>(() => new Set());
   const inStrip = Boolean(initial && data.items.some((s) => s.id === initial));

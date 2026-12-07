@@ -2,7 +2,7 @@
 // Hoy: the line band, source tabs, the rows of the selected station, and the detail pane.
 // Phone (<= 720px): corridor band, scrolling station tabs, 66px rows, full-screen detail.
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useLocalRefresh } from "@/lib/live/useLive";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { BrandMark, BrokenLine, SourceDot } from "@/components/line/Line";
 import { Btn, FilesBadge } from "@/components/ui/primitives";
@@ -143,7 +143,7 @@ export function HoyView({ data }: { data: HoyData }) {
   const [source, setSource] = useState<Source | "all">("all");
   const [selKey, setSelKey] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const router = useRouter();
+  const refresh = useLocalRefresh();
   const toast = useToast();
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -279,7 +279,7 @@ export function HoyView({ data }: { data: HoyData }) {
       const out = await hoyApi.dispatchItems(picked.map((r) => r.id));
       clear();
       toast({ text: dispatchToast(out.results, out.skipped.length), duration: 6000 });
-      router.refresh();
+      refresh();
     } catch (e) {
       toast({ text: e instanceof Error ? e.message : "No se pudieron pasar a Claude" });
     } finally {

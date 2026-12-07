@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useToast } from "@/components/ui/interactive";
 import { useArrive, usePress } from "@/lib/motion";
 import { IcBack, IcCheck, IcEngram, IcPlus } from "@/features/salidas/icons";
-import { useLiveRefresh } from "@/features/salidas/live";
+import { TICKETS_TYPES, useLiveRefresh } from "@/features/salidas/live";
 import { needLine } from "@/lib/domain/ticket-needs";
 import { ticketApi } from "./api";
 import { StatusTag } from "@/components/ui/primitives";
@@ -27,7 +27,7 @@ const href = (q: Record<string, string | undefined>) => {
 
 export function TicketsScreen({ data, explicit, pin }: { data: TicketsData; explicit: boolean; pin?: string }) {
   const router = useRouter();
-  const refresh = useLiveRefresh();
+  const refresh = useLiveRefresh(TICKETS_TYPES);
   const tab = data.tab === "open" ? undefined : data.tab;
   const sel = data.selected?.ticket;
   const listRef = useArrive<HTMLDivElement>(".tk-row", data.tab);

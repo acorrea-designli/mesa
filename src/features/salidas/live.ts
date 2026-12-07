@@ -1,33 +1,38 @@
 "use client";
 // Live updates for Tickets and Salidas: lane C's SSE hook (src/lib/live/useLive.ts on
 // /api/stream), which falls back to polling when the stream cannot be opened.
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { refreshIfUp, useLive as useLiveStream, type LiveChange } from "@/lib/live/useLive";
+import { useEffect, useState } from "react";
+import { useLiveRefresh as useRouterLiveRefresh, useLocalRefresh, useLive as useLiveStream, type LiveChange } from "@/lib/live/useLive";
 
 export type LiveEvent = LiveChange;
+
+/**
+ * What the Tickets screen shows: the tickets and what hangs off them (handoffs, team, question
+ * cards, plan actions, engram links, linked items), the approvals, salidas and reviews that say
+ * what a ticket needs, and reminders. Source health, calendar, tasks, chips and the like are not
+ * on it.
+ */
+export const TICKETS_TYPES = ["ticket", "handoff", "agent", "question", "action", "engram", "item", "approval", "salida", "review", "reminder"];
+
+/**
+ * What Salidas shows: the queue and Historial (salidas), the ticket and handoffs behind each
+ * card, the chips under the composer and the "source down" notice.
+ */
+export const SALIDAS_TYPES = ["salida", "ticket", "handoff", "chip", "source"];
 
 /** Calls `cb` on every change on the board (`pollMs` only applies to the polling fallback). */
 export function useLive(cb: (e: LiveEvent) => void, pollMs = 5000): void {
   useLiveStream(cb, { pollMs });
 }
 
-/** Refresh the server components on changes, coalesced per burst. Returns a manual refresh. */
-export function useLiveRefresh(): () => void {
-  const router = useRouter();
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-  const later = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => refreshIfUp(() => router.refresh()), 250);
-  }, [router]);
-  useLiveStream(later);
-  return router.refresh;
+/**
+ * Refresh the server components when one of `entityTypes` changes, coalesced per burst. Returns
+ * the refresh for the screen's own writes: it does not refresh a second time for the change event
+ * that write produces.
+ */
+export function useLiveRefresh(entityTypes: string[]): () => void {
+  useRouterLiveRefresh({ entityTypes });
+  return useLocalRefresh();
 }
 
 /**

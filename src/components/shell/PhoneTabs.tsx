@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Counts } from "@/lib/domain/types";
 import { LineStub } from "../line/Line";
 import { isActive, PHONE_NAV } from "./Rail";
@@ -12,18 +12,39 @@ import { SettingsSheet } from "./SettingsSheet";
  * Phone bottom tab bar (replaces the rail at <= 720px): each tab is a line stub at 30% that goes full ink when active.
  * The last tab, "Más", opens the Ajustes sheet with the rail's foot controls (theme, avisos, Teléfono, Fuentes...) and
  * Calendario, whose tab Proyectos took (t152).
+ *
+ * A tap marks its tab active in the same frame, before the route's server components arrive (a round trip through
+ * the tunnel); the page area shows src/app/loading.tsx meanwhile. The mark falls back to the real path when the
+ * navigation ends, or after TAP_MS if it never does.
  */
+const TAP_MS = 5000;
+
 export function PhoneTabs({ counts, health = [] }: { counts: Counts; health?: (SourceHealth & { name: string })[] }) {
   const path = usePathname();
   const [more, setMore] = useState(false);
+  const [tapped, setTapped] = useState<{ href: string; from: string } | null>(null);
+  const shown = tapped && tapped.from === path ? tapped.href : path;
+  useEffect(() => {
+    if (!tapped) return;
+    const id = window.setTimeout(() => setTapped(null), TAP_MS);
+    return () => window.clearTimeout(id);
+  }, [tapped]);
   const close = useCallback(() => setMore(false), []);
   return (
     <>
       <nav className="ph-tabs" aria-label="Navegación">
         {PHONE_NAV.map((n) => {
-          const on = isActive(path, n.href);
+          const on = isActive(shown, n.href);
           return (
-            <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined}>
+            <Link
+              key={n.href}
+              href={n.href}
+              aria-current={on ? "page" : undefined}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                setTapped({ href: n.href, from: path });
+              }}
+            >
               <span className="ln-wrap" style={{ opacity: on ? 1 : 0.3 }}>
                 <LineStub source={on ? "ink" : n.line} width={20} />
               </span>
