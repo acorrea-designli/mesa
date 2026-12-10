@@ -15,7 +15,6 @@ import { leadFocusRepo } from "./focus";
 import { ignoredRepo, ITEM_IGNORED, TASK_IGNORED } from "./ignored";
 import { intakeRepo } from "./intake";
 import { lastInteractionAt, touchInteraction } from "./interaction";
-import { pairingRepo } from "./pairing";
 import { pushRepo } from "./push";
 import { sourcesRepo } from "./sources";
 import { itemsRepo } from "./items";
@@ -50,7 +49,6 @@ export function createRepos(db: Db) {
     reviews: reviewsRepo(db),
     sources: sourcesRepo(db),
     ignored: ignoredRepo(db),
-    pairing: pairingRepo(db),
     push: pushRepo(db),
     reminders: remindersRepo(db),
     week: weekRepo(db),

@@ -21,7 +21,7 @@
 //   stdin  : hook JSON { tool_name, tool_input, reason, cwd, agent_id?, transcript_path, session_id, ... }
 //   stdout : { hookSpecificOutput: { hookEventName: "PermissionDenied", retry: true } }   (only after an allow)
 //
-// env: MESA_URL (default http://127.0.0.1:8790), MESA_TOKEN, MESA_AGENT / MESA_TICKET (separately launched sessions
+// env: MESA_URL (default http://127.0.0.1:8790), MESA_AGENT / MESA_TICKET (separately launched sessions
 //      only), MESA_DENIED_TIMEOUT_MS (default 120000; keep it under the registered hook timeout of 150 s),
 //      MESA_DENIED_POLL_MS (default 2000).
 import { pathToFileURL } from "node:url";

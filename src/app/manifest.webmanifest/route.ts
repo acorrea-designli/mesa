@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-// Public (no mesa_token, see PUBLIC_PATHS in src/lib/access.ts): it holds no data. It is a route handler and not the
+// It holds no data, and like every route it sits behind the Access JWT (src/lib/access.ts). It is a route handler and not the
 // app/manifest.ts convention on purpose: that convention emits <link rel="manifest"> WITHOUT crossorigin, so the
 // browser fetches it with no cookies and Cloudflare Access would answer with a login redirect. src/app/layout.tsx emits
 // the link itself with crossorigin="use-credentials", so the manifest request carries the CF_Authorization cookie.

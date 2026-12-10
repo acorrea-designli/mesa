@@ -17,7 +17,7 @@ export const isLoopbackHost = (hostname: string) => LOOPBACK.test(hostname);
  *  - an opaque redirect (type "opaqueredirect", status 0) is Cloudflare Access sending us to its login: "login";
  *  - 403 is Access or Mesa refusing the Access token: "login";
  *  - 5xx (cloudflared answers 502 when Mesa is down, 530 when the tunnel is) or no answer: "down";
- *  - anything else below 500 proves the tunnel and the PC are up (a 401 just means "not paired yet"): "ok".
+ *  - anything else below 500 proves the tunnel and the PC are up: "ok".
  */
 export function classifyPing(res: { status: number; type?: string } | null): Ping {
   if (!res) return "down";
