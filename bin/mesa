@@ -4,7 +4,6 @@
 //
 //   MESA_URL      board URL (default http://127.0.0.1:8790)
 //   MESA_SESSION  this session's id (or --session); required for wait and ownership
-//   MESA_TOKEN    only needed when MESA_URL is not localhost
 //   MESA_OWNER_FULL_NAME / MESA_OWNER_NAME  the owner's name as a calendar salida's postAs (default "Andrés Correa")
 //   MESA_PROJECT  the project `mesa session` registers when --project is not given
 //   MESA_ENV      "sandbox" for the dummy board (docs/SANDBOX.md); the server decides, the CLI only passes flags
@@ -265,7 +264,6 @@ const ownerFullName = () => process.env.MESA_OWNER_FULL_NAME?.trim() || process.
 const BASE = (process.env.MESA_URL ?? "http://127.0.0.1:8790").replace(/\/$/, "");
 async function call(method, path, body) {
   const headers = { "content-type": "application/json", "x-mesa-client": "cli" }; // the server does not count CLI writes as Andrés's interaction
-  if (process.env.MESA_TOKEN) headers["x-mesa-token"] = process.env.MESA_TOKEN;
   let res;
   try {
     res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -284,7 +282,6 @@ async function call(method, path, body) {
 const MIME = { ".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".txt": "text/plain", ".md": "text/markdown", ".csv": "text/csv", ".json": "application/json" };
 async function upload(path, form) {
   const headers = { "x-mesa-client": "cli" };
-  if (process.env.MESA_TOKEN) headers["x-mesa-token"] = process.env.MESA_TOKEN;
   let res;
   try {
     res = await fetch(BASE + path, { method: "POST", headers, body: form });

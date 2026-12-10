@@ -24,7 +24,6 @@ Environment:
 | `MESA_URL` | Board URL, default `http://127.0.0.1:8790`. |
 | `MESA_SESSION` | This session's id. The lead uses `lead`; the sweeper uses `sweeper`. Required for `wait`, `ack`, `ticket ask`, `salida propose`. |
 | `MESA_AGENT`, `MESA_TICKET` | Set by the lead on ephemeral agents (`dev-t17`, `t17`). |
-| `MESA_TOKEN` | Only when `MESA_URL` is not localhost. |
 
 Output is JSON on stdout whenever `MESA_SESSION` is set, `--json` is passed or stdout is not a terminal. In a terminal without a session it prints a short summary (`--human` forces it). Errors go to stderr: exit 1 for API or network errors, 2 for usage, 3 when a `--wait` ends without the outcome it waited for.
 

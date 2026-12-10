@@ -1,6 +1,6 @@
 // The URL the phone opens: MESA_PUBLIC_URL, the hostname the Cloudflare Tunnel publishes (https://mesa.<domain>).
 // Nothing in the code depends on which domain it is. https only, origin only (no path, no trailing slash); anything
-// else counts as "not set" so a typo cannot put a wrong host in a QR.
+// else counts as "not set" so a typo cannot show a wrong host on /telefono.
 
 export function normalizePublicUrl(raw: string | undefined | null): string | null {
   const s = raw?.trim();

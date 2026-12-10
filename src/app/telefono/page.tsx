@@ -1,4 +1,4 @@
-// Teléfono: pairing (QR and short code) and install, per the "Teléfono A + paridad" mock. Pairing only on the PC itself.
+// Teléfono: the tunnel address (on the PC itself) and install.
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { PhoneScreen } from "@/features/phone/PhoneScreen";
