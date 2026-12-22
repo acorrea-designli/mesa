@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { openDb } from "../db/sqlite";
 import { createRepos, type Repos } from "../repo";
-import { ingestTick, initialIngestState, prExcerpt, syncReviewRequests, type IngestState } from "./github-ingest";
+import { ingestTick, initialIngestState, prExcerpt, syncReviewHeads, syncReviewRequests, type IngestState } from "./github-ingest";
 import { fakeGh, header, http, path, type Handler } from "./test/fake-gh";
 
 const T0 = new Date("2026-11-03T15:00:00Z");
@@ -157,32 +157,88 @@ describe("GitHub ingest", () => {
 });
 
 describe("a new push reopens a closed review ticket (the poll path)", () => {
+  type Listed = { number: number; head: { sha: string }; user: { login: string } };
+
   let r: Repos;
   let st: IngestState;
   let ref: string;
-  let head: string;
+  /** Open PRs by lower-case repo, as GitHub lists them: a merged or closed PR is simply not there. */
+  let open: Record<string, Listed[]>;
   let pusher: { login?: string; type?: string } | null;
-  let prState: string;
+  let committer: { login?: string; type?: string } | null;
+
+  const listed = (number: number, sha: string, author = "dev1"): Listed => ({ number, head: { sha }, user: { login: author } });
+  const LIST = /^repos\/([^/]+\/[^/]+)\/pulls\?state=open&per_page=100(?:&page=(\d+))?$/;
   const pullsHandler: Handler = (a) => {
     const p = path(a) ?? "";
-    if (p === "repos/acme/api/pulls/7") return http(200, {}, { state: prState, head: { sha: head }, user: { login: "dev1" } });
-    if (p.startsWith("repos/acme/api/commits/")) return http(200, {}, { author: pusher, committer: { login: "web-flow" } });
+    const list = LIST.exec(p);
+    if (list) {
+      const page = Number(list[2] ?? 1);
+      return http(200, {}, (open[list[1]!.toLowerCase()] ?? []).slice((page - 1) * 100, page * 100));
+    }
+    if (/^repos\/[^/]+\/[^/]+\/commits\//.test(p)) return http(200, {}, { author: pusher, committer });
     return undefined;
   };
   const notif: Handler = (a) => (path(a)?.startsWith("/notifications") ? http(200, { "Last-Modified": LM2 }, []) : undefined);
   const noSearch: Handler = (a) => (path(a)?.startsWith("search/issues") ? http(200, {}, { total_count: 0, incomplete_results: false, items: [] }) : undefined);
   const tick = (gh: ReturnType<typeof fakeGh>, ms: number) => ingestTick(r, gh.run, st, { now: at(ms), force: true, login: "acorrea-designli" });
   const wakes = () => r.db.prepare("SELECT payload FROM wake_events WHERE kind = 'ticket.reopened'").all() as { payload: string }[];
+  const paths = (gh: ReturnType<typeof fakeGh>) => gh.calls.map((c) => path(c.args) ?? "");
+  const pullReads = (gh: ReturnType<typeof fakeGh>) => paths(gh).filter((p) => p.includes("/pulls"));
+  const commitReads = (gh: ReturnType<typeof fakeGh>) => paths(gh).filter((p) => p.includes("/commits/"));
+  const listOf = (repo: string, page = 1) => `repos/${repo}/pulls?state=open&per_page=100${page > 1 ? `&page=${page}` : ""}`;
+  /** A review whose ticket is already closed: what the sync watches. */
+  const closedReview = (repo: string, n: number) => {
+    const t = r.tickets.create({ direction: "andres_asks", title: `Revisa PR ${n}`, ownerSession: "lead" }, T0).ref;
+    r.reviews.open(t, { repo, pr: n, sha: "old1" }, T0);
+    r.tickets.transition(t, { type: "close", by: "claude" }, undefined, at(1000));
+    return t;
+  };
 
   beforeEach(() => {
     r = createRepos(openDb(":memory:"));
     st = initialIngestState(r.sources.get("github"));
-    ref = r.tickets.create({ direction: "andres_asks", title: "Revisa PR 7", ownerSession: "lead" }, T0).ref;
-    r.reviews.open(ref, { repo: "acme/api", pr: 7, sha: "old1" }, T0);
-    r.tickets.transition(ref, { type: "close", by: "claude" }, undefined, at(1000));
-    head = "new2";
+    ref = closedReview("acme/api", 7);
+    open = { "acme/api": [listed(7, "new2")] };
     pusher = { login: "dev1", type: "User" };
-    prState = "open";
+    committer = { login: "web-flow" };
+  });
+
+  it("lists each repo's open PRs once, however many reviews are watched", async () => {
+    for (let n = 8; n <= 36; n++) closedReview("acme/api", n);
+    for (let n = 1; n <= 10; n++) closedReview("acme/web", n);
+    // Another casing of the same repo does not cost a second list.
+    const cased = closedReview("Acme/Web", 11);
+    open["acme/web"] = [listed(11, "new2")];
+    const gh = fakeGh(notif, noSearch, pullsHandler);
+    expect((await tick(gh, 60_000)).heads).toEqual({ checked: 41, reopened: 2, ignored: 0 });
+    expect(pullReads(gh).map((p) => p.toLowerCase()).sort()).toEqual([listOf("acme/api"), listOf("acme/web")]);
+    expect(r.tickets.get(cased).status).toBe("waiting_claude");
+  });
+
+  it("merged or closed PRs cost no call of their own and never reopen", async () => {
+    const others = [closedReview("acme/api", 8), closedReview("acme/api", 9)];
+    open = {};
+    const gh = fakeGh(notif, noSearch, pullsHandler);
+    expect((await tick(gh, 60_000)).heads).toEqual({ checked: 3, reopened: 0, ignored: 0 });
+    expect(pullReads(gh)).toEqual([listOf("acme/api")]);
+    expect(commitReads(gh)).toEqual([]);
+    for (const t of [ref, ...others]) expect(r.tickets.get(t).status).toBe("closed");
+    expect(wakes()).toHaveLength(0);
+  });
+
+  it("calls nothing when no review is watched", async () => {
+    const empty = createRepos(openDb(":memory:"));
+    const gh = fakeGh(pullsHandler);
+    expect(await syncReviewHeads(empty, gh.run, "acorrea-designli", T0)).toEqual({ checked: 0, reopened: 0, ignored: 0 });
+    expect(gh.calls).toEqual([]);
+  });
+
+  it("finds a watched PR on the second page of a repo's open PRs", async () => {
+    open["acme/api"] = [...Array.from({ length: 100 }, (_, i) => listed(1000 + i, "x")), listed(7, "new2")];
+    const gh = fakeGh(notif, noSearch, pullsHandler);
+    expect((await tick(gh, 60_000)).heads).toEqual({ checked: 1, reopened: 1, ignored: 0 });
+    expect(pullReads(gh)).toEqual([listOf("acme/api"), listOf("acme/api", 2)]);
   });
 
   it("reopens the closed ticket when the author pushes, once per head across polls", async () => {
@@ -199,31 +255,85 @@ describe("a new push reopens a closed review ticket (the poll path)", () => {
     r.tickets.transition(ref, { type: "close", by: "claude" }, undefined, at(130_000));
     expect((await tick(gh, 180_000)).heads).toEqual({ checked: 1, reopened: 0, ignored: 0 });
     expect(wakes()).toHaveLength(1);
-    expect(gh.calls.filter((c) => path(c.args)?.includes("/commits/"))).toHaveLength(1);
+    expect(commitReads(gh)).toHaveLength(1);
   });
 
-  it("does not reopen for a push by Andrés himself or by a bot, nor for the reviewed head or a closed PR", async () => {
+  it("a closed PR that is reopened with a new head reopens the ticket", async () => {
+    const gh = fakeGh(notif, noSearch, pullsHandler);
+    open["acme/api"] = [];
+    expect((await tick(gh, 60_000)).heads).toEqual({ checked: 1, reopened: 0, ignored: 0 });
+    expect(r.tickets.get(ref).status).toBe("closed");
+    open["acme/api"] = [listed(7, "new2")];
+    expect((await tick(gh, 120_000)).heads).toEqual({ checked: 1, reopened: 1, ignored: 0 });
+    expect(r.tickets.get(ref).status).toBe("waiting_claude");
+  });
+
+  it("does not reopen for a push by Andrés himself or by a bot, nor for the reviewed head", async () => {
     const gh = fakeGh(notif, noSearch, pullsHandler);
     pusher = { login: "acorrea-designli", type: "User" };
     expect((await tick(gh, 60_000)).heads).toEqual({ checked: 1, reopened: 0, ignored: 1 });
-    head = "new3";
+    open["acme/api"] = [listed(7, "new3")];
     pusher = { login: "dependabot[bot]", type: "Bot" };
     expect((await tick(gh, 120_000)).heads).toEqual({ checked: 1, reopened: 0, ignored: 1 });
-    head = "old1";
+    open["acme/api"] = [listed(7, "old1")];
     expect((await tick(gh, 180_000)).heads?.reopened).toBe(0);
-    head = "new4";
-    prState = "closed";
-    expect((await tick(gh, 240_000)).heads?.reopened).toBe(0);
     expect(r.tickets.get(ref).status).toBe("closed");
     expect(wakes()).toHaveLength(0);
   });
 
-  it("a PR that cannot be read is skipped; a rate limit stops the pass and backs off", async () => {
-    const gh = fakeGh(notif, noSearch, (a) => (path(a) === "repos/acme/api/pulls/7" ? http(404, {}, { message: "Not Found" }) : undefined));
-    expect((await tick(gh, 60_000)).heads).toEqual({ checked: 0, reopened: 0, ignored: 0 });
-    const limited = fakeGh(notif, noSearch, (a) => (path(a) === "repos/acme/api/pulls/7" ? http(403, { "X-RateLimit-Remaining": "0" }, { message: "API rate limit exceeded" }) : undefined));
-    const res = await tick(limited, 120_000);
+  it("falls back to the listed PR author when the commit names nobody", async () => {
+    pusher = null;
+    committer = null;
+    open["acme/api"] = [listed(7, "new2", "acorrea-designli")];
+    const gh = fakeGh(notif, noSearch, pullsHandler);
+    expect((await tick(gh, 60_000)).heads).toEqual({ checked: 1, reopened: 0, ignored: 1 });
+  });
+
+  it("a repo whose list fails is skipped and the others are still read", async () => {
+    const web = closedReview("acme/web", 3);
+    open["acme/web"] = [listed(3, "new2")];
+    const gh = fakeGh(notif, noSearch, (a) => (path(a) === listOf("acme/api") ? http(404, {}, { message: "Not Found" }) : undefined), pullsHandler);
+    const res = await tick(gh, 60_000);
+    expect(res.error).toBeUndefined();
+    expect(res.heads).toEqual({ checked: 1, reopened: 1, ignored: 0 });
+    expect(r.tickets.get(web).status).toBe("waiting_claude");
+    expect(r.tickets.get(ref).status).toBe("closed");
+  });
+
+  it("a commit that cannot be read skips only that PR, which is retried on the next sync", async () => {
+    const eight = closedReview("acme/api", 8);
+    open["acme/api"] = [listed(7, "bad7"), listed(8, "new8")];
+    const gh = fakeGh(notif, noSearch, (a) => (path(a)?.endsWith("/commits/bad7") ? http(500, {}, { message: "Server Error" }) : undefined), pullsHandler);
+    const res = await tick(gh, 60_000);
+    expect(res.error).toBeUndefined();
+    expect(res.heads).toEqual({ checked: 2, reopened: 1, ignored: 0 });
+    expect(r.tickets.get(eight).status).toBe("waiting_claude");
+    expect(r.tickets.get(ref).status).toBe("closed");
+    expect((await tick(fakeGh(notif, noSearch, pullsHandler), 120_000)).heads?.reopened).toBe(1);
+    expect(r.tickets.get(ref).status).toBe("waiting_claude");
+  });
+
+  const reset = Math.floor(at(10 * 60_000).getTime() / 1000);
+  const limitedOn =
+    (matches: (p: string) => boolean): Handler =>
+    (a) =>
+      matches(path(a) ?? "") ? http(403, { "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": String(reset) }, { message: "API rate limit exceeded" }) : undefined;
+
+  it.each([
+    ["the first list", listOf("acme/api"), 1, 0],
+    ["a second page", listOf("acme/api", 2), 2, 0],
+    ["a commit read", "repos/acme/api/commits/new2", 2, 1],
+  ])("a rate limit on %s stops the pass and backs off until the reset", async (_, limitedPath, lists, commits) => {
+    closedReview("acme/api", 8);
+    closedReview("acme/web", 3);
+    open["acme/api"] = [listed(7, "new2"), ...Array.from({ length: 99 }, (_, i) => listed(1000 + i, "x")), listed(8, "new2")];
+    const gh = fakeGh(notif, noSearch, limitedOn((p) => p === limitedPath), pullsHandler);
+    const res = await tick(gh, 60_000);
     expect(res.error).toMatch(/rate limit/);
+    expect(pullReads(gh)).toHaveLength(lists);
+    expect(commitReads(gh)).toHaveLength(commits);
+    expect(st.nextPollAt).toBe(reset * 1000);
+    expect(r.sources.get("github").health).toBe("degraded");
     expect(r.tickets.get(ref).status).toBe("closed");
   });
 });
