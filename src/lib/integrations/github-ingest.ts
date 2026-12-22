@@ -9,6 +9,7 @@ import type { ItemInput } from "../repo/items";
 import type { Repos } from "../repo";
 import type { Item, SourceState } from "../domain/types";
 import { classify, ghApi, GhError, type GhRunner } from "./gh";
+import { listOpenPrs, type OpenPr } from "./projects-gh";
 import { publishChange } from "../live/bus";
 import { autoDispatchEnabled } from "../repo/intake";
 
@@ -310,27 +311,52 @@ async function headPusher(gh: GhRunner, repo: string, sha: string, fallback: str
   return { login, bot: who?.type === "Bot" || login.endsWith("[bot]") };
 }
 
+/** Every open PR of a repo, by number. */
+async function openPrsByNumber(gh: GhRunner, repo: string): Promise<Map<number, OpenPr>> {
+  const open = new Map<number, OpenPr>();
+  for (let page = 1; ; page++) {
+    const read = await listOpenPrs(gh, repo, null, page);
+    for (const p of read.prs) open.set(p.number, p);
+    if (!read.truncated) return open;
+  }
+}
+
 /**
  * A PR whose review ticket was closed gets a new head: the same ticket reopens (reviews.noteHead, the function the
- * sandbox push also calls). A review Andrés approved is no longer in the review-requested search, so each recently
- * closed one is read directly: one GET per review per sync. Pushes by Andrés himself or by bots do not reopen.
- * A rate limit stops the pass; any other failure skips that PR until the next sync. The reopen wake is the live signal.
+ * sandbox push also calls). A review Andrés approved is no longer in the review-requested search, so the recently
+ * closed ones are watched here: each repo's open PRs are listed once (one call per repo, plus one per extra page of
+ * 100) and compared with the reviewed heads, so a merged or closed PR costs nothing. The commit is read only for a head
+ * not seen yet. Pushes by Andrés himself or by bots do not reopen. A rate limit stops the pass; any other failure skips
+ * that repo (the list) or that PR (the commit) until the next sync. The reopen wake is the live signal.
  */
 export async function syncReviewHeads(r: Repos, gh: GhRunner, login: string, now = new Date()): Promise<HeadSyncResult> {
   const out: HeadSyncResult = { checked: 0, reopened: 0, ignored: 0 };
+  const byRepo = new Map<string, ReturnType<Repos["reviews"]["watchedClosed"]>>();
   for (const w of r.reviews.watchedClosed(now)) {
+    const key = w.repo.toLowerCase();
+    byRepo.set(key, [...(byRepo.get(key) ?? []), w]);
+  }
+  for (const watched of byRepo.values()) {
+    let open: Map<number, OpenPr>;
     try {
-      const pr = JSON.parse((await ghApi(gh, `repos/${w.repo}/pulls/${w.pr}`)).body) as { state?: string; head?: { sha?: string }; user?: { login?: string } | null };
-      const head = pr.head?.sha;
-      out.checked++;
-      if (!head || pr.state !== "open" || head === w.headSha || head === w.seenHead) continue;
-      const who = await headPusher(gh, w.repo, head, pr.user?.login ?? "");
-      const ignore = who.bot || who.login === login;
-      const res = r.reviews.noteHead(w.repo, w.pr, head, { ignore }, now);
-      if (res.reopened) out.reopened++;
-      else if (ignore) out.ignored++;
+      open = await openPrsByNumber(gh, watched[0]!.repo);
     } catch (err) {
       if (err instanceof GhError && err.kind === "rate_limit") throw err;
+      continue;
+    }
+    for (const w of watched) {
+      out.checked++;
+      const pr = open.get(w.pr);
+      if (!pr?.headSha || pr.headSha === w.headSha || pr.headSha === w.seenHead) continue;
+      try {
+        const who = await headPusher(gh, w.repo, pr.headSha, pr.author);
+        const ignore = who.bot || who.login === login;
+        const res = r.reviews.noteHead(w.repo, w.pr, pr.headSha, { ignore }, now);
+        if (res.reopened) out.reopened++;
+        else if (ignore) out.ignored++;
+      } catch (err) {
+        if (err instanceof GhError && err.kind === "rate_limit") throw err;
+      }
     }
   }
   return out;

@@ -151,8 +151,8 @@ export interface OpenPrsRead {
   truncated: boolean;
 }
 
-export async function listOpenPrs(gh: GhRunner, repo: string, etag: string | null): Promise<OpenPrsRead> {
-  const res = await ghApi(gh, `repos/${repo}/pulls?state=open&per_page=${PAGE}`, etag ? { "If-None-Match": etag } : {});
+export async function listOpenPrs(gh: GhRunner, repo: string, etag: string | null, page = 1): Promise<OpenPrsRead> {
+  const res = await ghApi(gh, `repos/${repo}/pulls?state=open&per_page=${PAGE}${page > 1 ? `&page=${page}` : ""}`, etag ? { "If-None-Match": etag } : {});
   if (res.status === 304) return { notModified: true, etag, prs: [], truncated: false };
   let list: RestPull[];
   try {
